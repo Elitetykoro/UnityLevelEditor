@@ -13,7 +13,9 @@ public class LevelEditorWindow : EditorWindow
 {
     // List to hold level file paths
     private readonly List<string> _levelFiles = new List<string>();
-    private string levelName = "";
+    
+    // Level name input field
+    private string _levelName = "";
     
     private static void Initialize()
     {
@@ -37,10 +39,10 @@ public class LevelEditorWindow : EditorWindow
     private void OnGUI()
     {
         // Level name input text field
-        levelName = EditorGUILayout.TextField( "Level Name:", levelName );
+        _levelName = EditorGUILayout.TextField( "Level Name:", _levelName );
         
         // Create file path
-        var path = Path.Combine( Application.persistentDataPath, levelName.ToLower() + ".json" );
+        var path = Path.Combine( Application.persistentDataPath, _levelName.ToLower() + ".json" );
         
         // Save level button
         if(GUILayout.Button("Save Level")) 
@@ -69,16 +71,16 @@ public class LevelEditorWindow : EditorWindow
             // }
 
             // LINQ way to check for duplicate level names
-            if (_levelFiles.Any(filePath => Path.GetFileNameWithoutExtension(filePath) == levelName.ToLower()))
+            if (_levelFiles.Any(filePath => Path.GetFileNameWithoutExtension(filePath) == _levelName.ToLower()))
             {
-                Debug.LogWarning(levelName + " already exists. Choose a different name.");
+                Debug.LogWarning(_levelName + " already exists. Choose a different name.");
                 return;
             }
 
             // Collect level data to JSON and save to file
             var json = JsonUtility.ToJson( CollectLevelData(), true );
             File.WriteAllText( path, json ); 
-            Debug.Log( "Saved level to: " + path + "\nlevel name: " + levelName );
+            Debug.Log( "Saved level to: " + path + "\nlevel name: " + _levelName );
         }
         
         // Delete level button
@@ -88,7 +90,7 @@ public class LevelEditorWindow : EditorWindow
             if (File.Exists(path))
             {
                 File.Delete(path);
-                Debug.Log("Deleted level: " + path + "\nlevel name:" + levelName);
+                Debug.Log("Deleted level: " + path + "\nlevel name:" + _levelName);
             }
             else
             {
@@ -120,7 +122,28 @@ public class LevelEditorWindow : EditorWindow
         _levelFiles 
             .Where(file => GUILayout.Button(Path.GetFileNameWithoutExtension(file)))
             .ToList()
-            .ForEach(file => Debug.Log(LevelLoader.LoadLevel(file) + "\n" + Path.GetFileNameWithoutExtension(file)));
+            .ForEach(file => levelBuilder(LevelLoader.LoadLevel(file) ));
+
+        if (GUILayout.Button("Place Block"))
+        {
+            var cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            cube.AddComponent<PlacedObject>();
+            cube.name = "Cube";
+            cube.transform.position = new Vector3(1, 0, 0);
+            cube.transform.rotation = Quaternion.identity;
+        }
+    }
+
+    private void levelBuilder(LevelData data)
+    {
+        foreach (var p in data.gameObjects)
+        {
+            var obj = GameObject.CreatePrimitive(PrimitiveType.Cube); // working with cubes for now
+            obj.AddComponent<PlacedObject>();
+            obj.transform.position = p.transform.position;
+            obj.transform.rotation = p.transform.rotation;
+            obj.name = p.name;
+        }
     }
     
     // Method to refresh the list of level files if directory does not exist create it
@@ -133,17 +156,19 @@ public class LevelEditorWindow : EditorWindow
         _levelFiles.AddRange(files);
     }
     
-    // Lists to hold level data
-    public List<Vector3> positions = new();
-    public List<string> prefabNames = new();
-    public List<Vector3> rotations = new();
 
-    private static object CollectLevelData()
+    private object CollectLevelData()
     {
+        var data = new LevelData();
         // Collect data from all PlacedObject instances in the scene
-        LevelEditorWindow data = new();
+        data.positions.Clear();
+        data.prefabNames.Clear();
+        data.rotations.Clear();
+        data.gameObjects.Clear();
+        
         foreach (var obj in FindObjectsByType<PlacedObject>(FindObjectsSortMode.None))
         {
+            data.gameObjects.Add(obj.gameObject);
             data.positions.Add(obj.transform.position);
             data.prefabNames.Add(obj.name);
             data.rotations.Add(obj.transform.rotation.eulerAngles);
@@ -155,6 +180,13 @@ public class LevelEditorWindow : EditorWindow
     public class LevelData
     {
         public List<PlacedObject> Objects = new List<PlacedObject>();
+
+        // Lists to hold level data
+        public List<Vector3> positions = new();
+        public List<string> prefabNames = new();
+        public List<Vector3> rotations = new();
+        
+        public List<GameObject> gameObjects = new();
     }
     
     // Class to represent a placed object in the level
